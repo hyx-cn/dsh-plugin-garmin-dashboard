@@ -1,0 +1,67 @@
+{
+  "name": "dsh-plugin-garmin-dashboard",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "在 DeepSeek Harness 里只读查询中国区 Garmin Connect Personal API。",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hyx-cn/dsh-plugin-garmin-dashboard.git"
+  },
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/"
+  },
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22",
+    "dsh": ">=0.2.2-rc.1 || >=0.3.0-rc.1"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-connection",
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar"
+      ]
+    },
+    "compatibility": {
+      "dshReleases": {
+        "0.2.2-rc.1+": "compatible",
+        "0.2.2-rc.3+": "compatible",
+        "0.2.2-rc.5+": "compatible",
+        "0.3.0-rc.1+": "compatible"
+      }
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "prepare": "npm run build",
+    "test": "node --experimental-strip-types --test src/host/*.test.ts src/shared/*.test.ts"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "garmin",
+    "cordis"
+  ]
+}

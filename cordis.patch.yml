@@ -1,0 +1,4 @@
+# 安装进 profile 后由 dsh 应用。
+- insert:
+    - id: garmin-personal
+      name: dsh-plugin-garmin-dashboard
