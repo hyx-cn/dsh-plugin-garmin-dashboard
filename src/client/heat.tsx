@@ -99,6 +99,7 @@ export function Heatmap({ days, today }: { days: HeatDay[], today: string }) {
                       aria-label={label}
                       aria-pressed={on}
                       title={label}
+                      onMouseDown={event => event.preventDefault()}
                       onClick={() => setSelected(on ? undefined : day.date)}
                     />
                   )

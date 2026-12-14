@@ -396,10 +396,9 @@ body:not([data-ds-dark-theme]) .garm-section-head,
   display: flex;
   flex-direction: column;
 }
-.garm-overview .garm-heat { flex: 1; align-items: stretch; min-height: 0; }
-.garm-overview .garm-heat-cols { flex: 1; height: 100%; }
-.garm-overview .garm-heat-col { justify-content: space-between; }
-.garm-overview .garm-heat-col > .garm-heat-cell { flex: none; }
+.garm-overview .garm-heat { flex: none; align-items: flex-start; }
+.garm-overview .garm-heat-cols { flex: none; height: auto; }
+.garm-overview .garm-heat-col { justify-content: flex-start; align-items: center; gap: 3px; }
 .garm-metrics-main { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .garm-metrics-rest { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .garm-metric {
@@ -493,12 +492,30 @@ body[data-ds-dark-theme] .garm-bar-tip,
 }
 body:not([data-ds-dark-theme]) .garm-heat-card,
 .preview:not(.preview-dark) .garm-heat-card { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04); }
-.garm-heat-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 8px; }
-.garm-heat-title { order: 1; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; white-space: nowrap; }
-.garm-heat-switch { order: 2; }
-.garm-heat-sub { order: 3; flex-basis: 100%; }
+.garm-heat-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto 18px;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 4px;
+  margin-bottom: 8px;
+}
+.garm-heat-title { grid-column: 1; grid-row: 1; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.garm-heat-switch { grid-column: 2; grid-row: 1; margin-left: 0; }
+.garm-heat-sub { grid-column: 1 / -1; grid-row: 2; }
 .garm-heat-title svg { color: var(--dsw-alias-label-secondary, #5c5c66); }
-.garm-heat-sub { color: var(--dsw-alias-label-secondary, #5c5c66); font-size: 12px; font-weight: 400; }
+.garm-heat-sub {
+  height: 18px;
+  min-height: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-secondary, #5c5c66);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .garm-heat-switch { display: flex; gap: 2px; margin-left: auto; padding: 1px; border: 1px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.12)); border-radius: 6px; background: var(--dsw-alias-bg-layer-2, rgba(0, 0, 0, 0.04)); }
 .garm-page .garm-heat-btn {
   height: auto;
@@ -518,13 +535,40 @@ body:not([data-ds-dark-theme]) .garm-heat-card,
 .garm-heat-col { position: relative; display: flex; flex-direction: column; gap: 3px; padding-top: 18px; }
 .garm-heat-mon { position: absolute; top: 0; left: 0; color: var(--dsw-alias-label-secondary, #5c5c66); font-size: 10px; line-height: 18px; white-space: nowrap; }
 .garm-page button.garm-heat-cell, .garm-page .garm-heat-future, .garm-heat-legend .garm-heat-cell {
+  --garm-heat-size: 20px;
   box-sizing: border-box;
-  width: 20px;
-  height: 20px;
+  display: block;
+  width: var(--garm-heat-size);
+  height: var(--garm-heat-size);
+  margin: 0;
   padding: 0;
   border: 0;
+  outline: none;
   border-radius: 20%;
   background: var(--dsw-alias-bg-layer-2, #ececee);
+}
+.garm-page button.garm-heat-cell, .garm-page .garm-heat-future {
+  min-width: var(--garm-heat-size);
+  max-width: var(--garm-heat-size);
+  min-height: var(--garm-heat-size);
+  max-height: var(--garm-heat-size);
+  flex: 0 0 var(--garm-heat-size);
+  align-self: center;
+}
+.garm-page button.garm-heat-cell:hover,
+.garm-page button.garm-heat-cell:focus,
+.garm-page button.garm-heat-cell:focus-visible,
+.garm-page button.garm-heat-cell:active {
+  width: var(--garm-heat-size);
+  height: var(--garm-heat-size);
+  min-width: var(--garm-heat-size);
+  max-width: var(--garm-heat-size);
+  min-height: var(--garm-heat-size);
+  max-height: var(--garm-heat-size);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
 }
 .garm-page button.garm-heat-0, .garm-page button.garm-heat-0:hover, .garm-heat-legend .garm-heat-0 { background: color-mix(in srgb, var(--dsw-alias-label-secondary, #8a8a94) 16%, transparent); }
 .garm-page button.garm-heat-1, .garm-page button.garm-heat-1:hover, .garm-heat-legend .garm-heat-1 { background: color-mix(in srgb, var(--color-blue-500, #3b82f6) 28%, transparent); }
@@ -532,8 +576,19 @@ body:not([data-ds-dark-theme]) .garm-heat-card,
 .garm-page button.garm-heat-3, .garm-page button.garm-heat-3:hover, .garm-heat-legend .garm-heat-3 { background: color-mix(in srgb, var(--color-blue-500, #3b82f6) 72%, transparent); }
 .garm-page button.garm-heat-4, .garm-page button.garm-heat-4:hover, .garm-heat-legend .garm-heat-4 { background: color-mix(in srgb, var(--color-blue-500, #3b82f6) 92%, transparent); }
 .garm-page .garm-heat-future { display: block; background: transparent; }
-.garm-page button.garm-heat-cell:hover { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--color-blue-500, #3b82f6) 70%, transparent); }
-.garm-page .garm-heat-picked { box-shadow: 0 0 0 1.5px var(--color-blue-500, #3b82f6); }
+.garm-page button.garm-heat-cell:hover,
+.garm-page button.garm-heat-cell:focus,
+.garm-page button.garm-heat-cell:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--color-blue-500, #3b82f6) 70%, transparent);
+}
+.garm-page button.garm-heat-picked,
+.garm-page button.garm-heat-picked:hover,
+.garm-page button.garm-heat-picked:focus,
+.garm-page button.garm-heat-picked:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--color-blue-500, #3b82f6);
+}
 .garm-heat-legend { display: flex; justify-content: flex-end; align-items: center; gap: 2px; padding-top: 6px; color: var(--dsw-alias-label-secondary, #5c5c66); font-size: 10px; }
 .garm-heat-legend .garm-heat-cell { width: 10px; height: 10px; }
 .garm-key {
@@ -632,6 +687,6 @@ body:not([data-ds-dark-theme]) .garm-heat-card,
 @container garmin (max-width: 480px) {
   .garm-wrap { padding: 20px 16px 32px; }
   .garm-metrics, .garm-metrics-main, .garm-metrics-rest { grid-template-columns: minmax(0, 1fr); }
-  .garm-page button.garm-heat-cell, .garm-page .garm-heat-future { width: 16px; height: 16px; }
+  .garm-page button.garm-heat-cell, .garm-page .garm-heat-future { --garm-heat-size: 16px; }
 }
 `
