@@ -5,16 +5,16 @@ import { ensureGarminStyle, GarminPage, type Call } from './page.tsx'
 import { addDays, heatStart, inclusiveDays } from '../host/dates.ts'
 import type { ActivityView, DayPoint, HeatDay, StatusView, TodayView } from '../shared/view.ts'
 
-const DATES = ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13']
+const DATES = ['2026-12-13', '2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19']
 
 function sampleHeat(): HeatDay[] {
-  const end = '2026-12-13'
+  const end = '2026-12-19'
   const start = heatStart(end)
   return Array.from({ length: inclusiveDays(start, end) }, (_, index) => {
     const quiet = index % 11 === 0
     const date = addDays(start, index)
     const steps = quiet ? 0 : [900, 2200, 6400, 15400, 4800, 800, 300][index % 7] ?? 0
-    const activities = date === '2026-12-12' || date === '2026-12-11' ? 1 : quiet ? 0 : index % 9 === 4 ? 2 : index % 4 === 0 ? 1 : 0
+    const activities = date === '2026-12-18' || date === '2026-12-17' ? 1 : quiet ? 0 : index % 9 === 4 ? 2 : index % 4 === 0 ? 1 : 0
     return { date, steps, calories: quiet ? 80 : Math.round(steps / 12), activities }
   })
 }
@@ -31,11 +31,11 @@ const connected: StatusView = {
   keyFile: '/Users/hyx/.dsh/garmin-personal-api-key',
   readableByOthers: false,
   token: 'ok',
-  expiresAt: '2026-12-14T02:00:00.000Z',
+  expiresAt: '2026-12-20T02:00:00.000Z',
 }
 
 const today: TodayView = {
-  date: '2026-12-13',
+  date: '2026-12-19',
   steps: 1090,
   stepGoal: 5380,
   calories: 1169,
@@ -63,7 +63,7 @@ const today: TodayView = {
       id: '1',
       name: '海淀区',
       type: 'cycling',
-      when: '2026-12-12 18:20:00',
+      when: '2026-12-18 18:20:00',
       location: '海淀区',
       distanceMeters: 23059,
       durationSeconds: 4328,
@@ -81,10 +81,10 @@ const today: TodayView = {
     },
     {
       id: '2',
-      name: '西城区-训练',
+      name: '朝阳区',
       type: 'running',
-      when: '2026-12-11 07:10:00',
-      location: null,
+      when: '2026-12-17 07:10:00',
+      location: '朝阳区',
       distanceMeters: 3963,
       durationSeconds: 1858,
       movingSeconds: 1847,
@@ -119,7 +119,7 @@ function Preview() {
     if (endpoint === 'clear') {
       return { ok: true, value: { region: 'cn', baseUrl: connected.baseUrl, configured: false, message: '已清除本机 Key。' } }
     }
-    if (endpoint === 'cached') return { ok: true, value: { ...today, savedAt: '2026-12-13T10:00:00.000Z' } }
+    if (endpoint === 'cached') return { ok: true, value: { ...today, savedAt: '2026-12-19T10:00:00.000Z' } }
     if (endpoint === 'today') return { ok: true, value: { ...today, savedAt: new Date().toISOString() } }
     if (endpoint === 'status') return { ok: true, value: connected }
     return { ok: true, value: { region: 'cn', baseUrl: connected.baseUrl, configured: false, message: '还没有配置中国区 Personal API Key。' } }

@@ -2,6 +2,12 @@
 
 DeepSeek Harness 插件。用佳明中国区官方 Personal API，只读你自己的手表和健康数据。Key 表单在本页说明的最下面。
 
+![佳明仪表盘](assets/screenshot-dashboard.png)
+
+![深色界面](assets/screenshot-dashboard-dark.png)
+
+![Key 只保存在本机](assets/screenshot-key.png)
+
 Key 放在本机，不进对话，也不交给模型。访问令牌由插件向 `https://personal.connectapi.garmin.cn` 换取，最长约 24 小时，提前一小时刷新。没有 refresh token。
 
 接口路径与官方 Python 客户端 [garmin/connect-personal-api-python](https://github.com/garmin/connect-personal-api-python) 的只读封装一致。那个客户端是 Apache-2.0；这里是独立的 TypeScript 实现。
