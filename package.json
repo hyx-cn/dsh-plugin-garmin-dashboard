@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-garmin-dashboard",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "description": "在 DeepSeek Harness 里只读查询 Garmin Connect Personal API。",
   "repository": {
