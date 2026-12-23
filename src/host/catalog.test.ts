@@ -17,7 +17,7 @@ test('covers the official read surface once each', () => {
   assert.equal(new Set(ENDPOINTS.map(item => item.name)).size, 26)
 })
 
-test('default dates use Beijing time and a 7 day window', () => {
+test('default dates use the supplied today and a 7 day window', () => {
   const steps = byName('garmin_steps').build({}, TODAY)
   assert.equal(steps.path, '/usersummary-service/stats/steps/daily/2026-12-07/2026-12-13')
   const sleep = byName('garmin_sleep').build({}, TODAY)

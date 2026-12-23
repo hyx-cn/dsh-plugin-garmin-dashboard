@@ -31,6 +31,38 @@ export function formatHours(seconds: number | null): string {
   return `${hours} 小时 ${minutes} 分`
 }
 
+export function formatHrvStatus(status: string | null | undefined): string | undefined {
+  if (!status) return undefined
+  if (status === 'BALANCED') return '平衡'
+  if (status === 'UNBALANCED') return '不平衡'
+  if (status === 'LOW') return '偏低'
+  if (status === 'POOR') return '很差'
+  return undefined
+}
+
+export function formatSpan(seconds: number | null): string {
+  if (seconds == null) return '—'
+  const total = Math.max(0, Math.round(seconds))
+  const hours = Math.floor(total / 3600)
+  const minutes = Math.floor((total % 3600) / 60)
+  if (hours <= 0) return `${minutes}分`
+  if (minutes === 0) return `${hours}时`
+  return `${hours}时${minutes}分`
+}
+
+export function formatClock(stamp: number | null): string | null {
+  if (stamp == null || !Number.isFinite(stamp)) return null
+  const date = new Date(stamp)
+  if (Number.isNaN(date.getTime())) return null
+  return date.toISOString().slice(11, 16)
+}
+
+export function averageOf(values: Array<number | null>): number | null {
+  const nums = values.filter((value): value is number => value != null)
+  if (nums.length === 0) return null
+  return nums.reduce((sum, value) => sum + value, 0) / nums.length
+}
+
 const SPEED_TYPES = new Set([
   'cycling',
   'indoor_cycling',
@@ -103,15 +135,15 @@ export function formatSleepDelta(current: number | null, previous: number | null
   const minutes = Math.round((current - previous) / 60)
   if (minutes === 0) return '与昨日持平'
   const sign = minutes > 0 ? '+' : '−'
-  return `较昨日 ${sign}${Math.abs(minutes)} 分`
+  return `较昨日 ${sign}${Math.abs(minutes)} 分钟`
 }
 
-export function formatSaved(iso: string | undefined): string | undefined {
+export function formatSaved(iso: string | undefined, timeZone = 'Asia/Shanghai'): string | undefined {
   if (!iso) return undefined
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return undefined
   return date.toLocaleString('zh-CN', {
-    timeZone: 'Asia/Shanghai',
+    timeZone,
     hour12: false,
     month: 'numeric',
     day: 'numeric',
@@ -120,9 +152,9 @@ export function formatSaved(iso: string | undefined): string | undefined {
   })
 }
 
-export function formatExpiry(iso: string | undefined): string | undefined {
+export function formatExpiry(iso: string | undefined, timeZone = 'Asia/Shanghai'): string | undefined {
   if (!iso) return undefined
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return undefined
-  return date.toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
+  return date.toLocaleString('zh-CN', { timeZone, hour12: false })
 }

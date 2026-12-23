@@ -10,6 +10,7 @@ const material: KeyMaterial = {
   source: 'file',
   filePath: '/tmp/garmin-personal-api-key',
   readableByOthers: false,
+  region: 'cn',
 }
 
 test('registers status plus every read endpoint', async () => {
@@ -32,6 +33,7 @@ test('registers status plus every read endpoint', async () => {
     home: '/tmp/garmin-home',
     now: () => new Date('2026-12-12T16:30:00.000Z'),
     loadKey: async () => material,
+    loadRegion: async () => ({ region: 'cn' }),
     createClient: () => api,
   })
   assert.equal(tools.length, 27)
@@ -57,7 +59,7 @@ test('status reports a missing key without throwing', async () => {
   const tools: Array<{ name: string, execute: Function }> = []
   registerTools(definition => tools.push(definition), {
     loadKey: async () => {
-      throw new Error('还没有配置中国区 Personal API Key')
+      throw new Error('还没有配置 Personal API Key')
     },
   })
   const status = JSON.parse(String(await tools[0]?.execute({}, {}))) as { configured: boolean, message: string }

@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { addDays, heatStart, inclusiveDays, resolveRange, shanghaiDate } from './dates.ts'
+import { addDays, calendarDate, heatStart, inclusiveDays, resolveRange, shanghaiDate } from './dates.ts'
 import { compactForModel } from './compact.ts'
 
 test('Beijing dates stay on the China calendar', () => {
   assert.equal(shanghaiDate(new Date('2026-12-12T16:30:00.000Z')), '2026-12-13')
   assert.equal(shanghaiDate(new Date('2026-12-12T15:30:00.000Z')), '2026-12-12')
+  assert.equal(calendarDate(new Date('2026-12-12T16:30:00.000Z'), 'America/New_York'), '2026-12-12')
   assert.equal(addDays('2026-12-01', -7), '2026-11-24')
   assert.equal(inclusiveDays('2026-12-07', '2026-12-13'), 7)
   assert.equal(heatStart('2026-12-13'), '2026-09-20')

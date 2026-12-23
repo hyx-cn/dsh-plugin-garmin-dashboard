@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Call } from './page.tsx'
+import { isRegion, REGIONS, type GarminRegion } from '../shared/region.ts'
 import type { StatusView, TodayView } from '../shared/view.ts'
-
-const KEY_PAGE = 'https://connect.garmin.cn/app/settings/personalApiToken'
 
 export const GARMIN_KEY_CHANGED = 'dsh-garmin-key-changed'
 
@@ -17,6 +16,7 @@ function isStatus(value: StatusView | TodayView): value is StatusView {
 export function GarminKeyCard({ call, defaultOpen = false }: { call: Call, defaultOpen?: boolean }) {
   const [open, setOpen] = useState(defaultOpen)
   const [status, setStatus] = useState<StatusView | undefined>()
+  const [region, setRegion] = useState<GarminRegion>('cn')
   const [key, setKey] = useState('')
   const [error, setError] = useState<string | undefined>()
   const [message, setMessage] = useState<string | undefined>()
@@ -27,6 +27,7 @@ export function GarminKeyCard({ call, defaultOpen = false }: { call: Call, defau
     const result = await call('status', {})
     if (!result.ok || !isStatus(result.value)) return
     setStatus(result.value)
+    if (isRegion(result.value.region)) setRegion(result.value.region)
   }
 
   useEffect(() => {
@@ -45,6 +46,7 @@ export function GarminKeyCard({ call, defaultOpen = false }: { call: Call, defau
       }
       if (!isStatus(result.value)) return
       setStatus(result.value)
+      if (isRegion(result.value.region)) setRegion(result.value.region)
       setConfirming(false)
       setMessage(result.value.message)
       if (endpoint === 'save') setKey('')
@@ -59,6 +61,7 @@ export function GarminKeyCard({ call, defaultOpen = false }: { call: Call, defau
   const configured = status?.configured === true
   const failed = status?.token === 'failed'
   const badge = !status ? '正在检查' : !configured ? '未配置' : failed ? '连接失败' : status.keySource === 'env' ? '环境变量' : '已配置'
+  const info = REGIONS[region]
 
   return (
     <div className={open ? 'garm-key garm-key-open' : 'garm-key'}>
@@ -71,7 +74,7 @@ export function GarminKeyCard({ call, defaultOpen = false }: { call: Call, defau
       >
         <span className="garm-key-head">
           <span className="garm-key-name">佳明仪表盘</span>
-          <span className="garm-key-desc">中国区 Personal API Key，只保存在本机，不会进对话</span>
+          <span className="garm-key-desc">{info.label} Personal API Key，只保存在本机，不会进对话</span>
         </span>
         <span className={configured && !failed ? 'garm-key-badge' : 'garm-key-badge garm-key-badge-muted'}>{badge}</span>
         <svg className={open ? 'garm-key-chevron garm-key-chevron-open' : 'garm-key-chevron'} width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
@@ -86,8 +89,31 @@ export function GarminKeyCard({ call, defaultOpen = false }: { call: Call, defau
           {error && <p className="garm-key-error">{error}</p>}
           <form onSubmit={event => {
             event.preventDefault()
-            void run('save', { key })
+            void run('save', { key, region })
           }}>
+            <fieldset className="garm-key-region">
+              <legend>账号区域</legend>
+              <label>
+                <input
+                  type="radio"
+                  name="garmin-personal-api-region"
+                  value="cn"
+                  checked={region === 'cn'}
+                  onChange={() => setRegion('cn')}
+                />
+                中国区
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name="garmin-personal-api-region"
+                  value="global"
+                  checked={region === 'global'}
+                  onChange={() => setRegion('global')}
+                />
+                国际区
+              </label>
+            </fieldset>
             <div className="garm-key-field">
               <label htmlFor="garmin-personal-api-key">Personal API Key</label>
               <input
@@ -101,8 +127,9 @@ export function GarminKeyCard({ call, defaultOpen = false }: { call: Call, defau
                 onChange={event => setKey(event.target.value)}
               />
             </div>
+            <p className="garm-key-note">Key 必须和所选区域一致。换区域时请同时粘贴该区域的 Key。</p>
             <div className="garm-key-footer">
-              <a href={KEY_PAGE} target="_blank" rel="noreferrer">申请 Key</a>
+              <a href={info.keyPage} target="_blank" rel="noreferrer">申请 Key</a>
               {configured && (
                 <button
                   type="button"

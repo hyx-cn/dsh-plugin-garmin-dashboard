@@ -21,7 +21,7 @@ export interface Endpoint {
 }
 
 const day = {
-  date: { type: 'string', description: '北京时间日期，YYYY-MM-DD。不填则用今天。' },
+  date: { type: 'string', description: '日期 YYYY-MM-DD。不填则用账号时区的今天。' },
 } satisfies Record<string, ParameterSpec>
 
 const range = {
@@ -96,13 +96,13 @@ function activityRequest(path: string, download = false): Endpoint['build'] {
 export const ENDPOINTS: Endpoint[] = [
   {
     name: 'garmin_profile_settings',
-    description: '读取中国区账号的个人资料设置，包括单位和时区。只读官方 Personal API。',
+    description: '读取当前账号的个人资料设置，包括单位和时区。只读官方 Personal API。',
     parameters: {},
     build: () => ({ path: '/userprofile-service/userprofile/settings' }),
   },
   {
     name: 'garmin_heart_rate_zones',
-    description: '读取中国区账号当前的心率区间。只读官方 Personal API。',
+    description: '读取当前账号的心率区间。只读官方 Personal API。',
     parameters: {},
     build: () => ({ path: '/biometric-service/heartRateZones/v2' }),
   },
@@ -114,67 +114,67 @@ export const ENDPOINTS: Endpoint[] = [
   },
   {
     name: 'garmin_daily_summaries',
-    description: '读取中国区每日汇总，包含步数、卡路里、呼吸等日摘要。没有单独的全天呼吸曲线。不填日期时取最近 7 天。',
+    description: '读取当前账号每日汇总，包含步数、卡路里、呼吸等日摘要。没有单独的全天呼吸曲线。不填日期时取最近 7 天。',
     parameters: range,
     build: rangeRequest('/usersummary-service/v2/dailysummaries', 'query'),
   },
   {
     name: 'garmin_steps',
-    description: '读取中国区每日步数。不填日期时取最近 7 天。',
+    description: '读取当前账号每日步数。不填日期时取最近 7 天。',
     parameters: range,
     build: rangeRequest('/usersummary-service/stats/steps/daily/{start}/{end}', 'path'),
   },
   {
     name: 'garmin_stress',
-    description: '读取中国区每日压力。不填日期时取最近 7 天。',
+    description: '读取当前账号每日压力。不填日期时取最近 7 天。',
     parameters: range,
     build: rangeRequest('/usersummary-service/stats/stress/daily/{start}/{end}', 'path'),
   },
   {
     name: 'garmin_hydration',
-    description: '读取中国区每日饮水。不填日期时取最近 7 天。',
+    description: '读取当前账号每日饮水。不填日期时取最近 7 天。',
     parameters: range,
     build: rangeRequest('/usersummary-service/stats/hydration/daily/{start}/{end}', 'path'),
   },
   {
     name: 'garmin_sleep',
-    description: '读取中国区某一天的睡眠详情。日期不填则用北京时间今天。',
+    description: '读取当前账号某一天的睡眠详情。日期不填则用账号时区的今天。',
     parameters: day,
     build: dayRequest('/sleep-service/sleep/dailySleep', 'date'),
   },
   {
     name: 'garmin_sleep_summaries',
-    description: '读取中国区一段日期内的睡眠摘要。不填日期时取最近 7 天。',
+    description: '读取当前账号一段日期内的睡眠摘要。不填日期时取最近 7 天。',
     parameters: range,
     build: rangeRequest('/sleep-service/sleep/dailySleepSummariesByDate', 'query'),
   },
   {
     name: 'garmin_heart_rate',
-    description: '读取中国区某一天的心率。曲线过长时只保留开头、结尾、条数以及最小最大心率。日期不填则用今天。',
+    description: '读取当前账号某一天的心率。曲线过长时只保留开头、结尾、条数以及最小最大心率。日期不填则用今天。',
     parameters: day,
     build: dayRequest('/wellness-service/wellness/dailyHeartRate', 'date'),
   },
   {
     name: 'garmin_hrv',
-    description: '读取中国区某一天的心率变异性（HRV）摘要和读数。日期不填则用今天。',
+    description: '读取当前账号某一天的心率变异性（HRV）摘要和读数。日期不填则用今天。',
     parameters: day,
     build: dayRequest('/hrv-service/hrv/{date}'),
   },
   {
     name: 'garmin_hrv_summaries',
-    description: '读取中国区一段日期内的 HRV 日摘要。不填日期时取最近 7 天。',
+    description: '读取当前账号一段日期内的 HRV 日摘要。不填日期时取最近 7 天。',
     parameters: range,
     build: rangeRequest('/hrv-service/hrv/daily/{start}/{end}', 'path'),
   },
   {
     name: 'garmin_spo2',
-    description: '读取中国区某一天的血氧和适应数据。日期不填则用今天。',
+    description: '读取当前账号某一天的血氧和适应数据。日期不填则用今天。',
     parameters: day,
     build: dayRequest('/wellness-service/wellness/daily/spo2acclimation/{date}'),
   },
   {
     name: 'garmin_body_battery',
-    description: '读取中国区一段日期内的身体电量。不填日期时取最近 7 天。chunks 可选，用来指定曲线分段。',
+    description: '读取当前账号一段日期内的身体电量。不填日期时取最近 7 天。chunks 可选，用来指定曲线分段。',
     parameters: {
       ...range,
       chunks: { type: 'number', description: '可选。身体电量曲线分段数，1 到 96 的整数。' },
@@ -186,7 +186,7 @@ export const ENDPOINTS: Endpoint[] = [
   },
   {
     name: 'garmin_vo2_max',
-    description: '读取中国区一段日期内的最大摄氧量。sport 可选，例如 RUNNING。不填日期时取最近 7 天。',
+    description: '读取当前账号一段日期内的最大摄氧量。sport 可选，例如 RUNNING。不填日期时取最近 7 天。',
     parameters: {
       ...range,
       sport: { type: 'string', description: '可选。运动类型键，字母、数字、下划线或连字符。' },
@@ -198,13 +198,13 @@ export const ENDPOINTS: Endpoint[] = [
   },
   {
     name: 'garmin_fitness_age',
-    description: '读取中国区某一天的健身年龄。日期不填则用今天。',
+    description: '读取当前账号某一天的健身年龄。日期不填则用今天。',
     parameters: day,
     build: dayRequest('/fitnessage-service/fitnessage/v2/{date}'),
   },
   {
     name: 'garmin_weight',
-    description: '读取中国区一段日期内的体重记录（包含全部条目）。不填日期时取最近 7 天。',
+    description: '读取当前账号一段日期内的体重记录（包含全部条目）。不填日期时取最近 7 天。',
     parameters: range,
     build: rangeRequest('/weight-service/weight/range/{start}/{end}', 'path', (_args, query) => {
       query.includeAll = 'true'
@@ -212,34 +212,34 @@ export const ENDPOINTS: Endpoint[] = [
   },
   {
     name: 'garmin_weight_goals',
-    description: '读取中国区一段日期内生效的体重目标。不填日期时取最近 7 天。',
+    description: '读取当前账号一段日期内生效的体重目标。不填日期时取最近 7 天。',
     parameters: range,
     build: rangeRequest('/goal-service/goal/user/effective/weightgoal/{start}/{end}', 'path'),
   },
   {
     name: 'garmin_food_logs',
-    description: '读取中国区某一天的饮食记录。日期不填则用今天。',
+    description: '读取当前账号某一天的饮食记录。日期不填则用今天。',
     parameters: day,
     build: dayRequest('/nutrition-service/food/logs/{date}'),
   },
   {
     name: 'garmin_wellness_activities',
-    description: '读取中国区一段日期内的日常活动摘要。不填日期时取最近 7 天。',
+    description: '读取当前账号一段日期内的日常活动摘要。不填日期时取最近 7 天。',
     parameters: range,
     build: rangeRequest('/wellnessactivity-service/activity/summary/range/{start}/{end}', 'path'),
   },
   {
     name: 'garmin_menstrual_summary',
-    description: '读取中国区某一天的生理周期摘要。日期不填则用今天。账号没有这项记录时会是空结果。',
+    description: '读取当前账号某一天的生理周期摘要。日期不填则用今天。账号没有这项记录时会是空结果。',
     parameters: day,
     build: dayRequest('/periodichealth-service/menstrualcycle/summary/{date}'),
   },
   {
     name: 'garmin_menstrual_day',
-    description: '读取中国区某一天的生理周期日视图。date 是查看的日期，todayDate 默认北京时间今天。',
+    description: '读取当前账号某一天的生理周期日视图。date 是查看的日期，todayDate 默认账号时区的今天。',
     parameters: {
       date: day.date,
-      todayDate: { type: 'string', description: '作为“今天”的日期 YYYY-MM-DD。不填则用北京时间今天。' },
+      todayDate: { type: 'string', description: '作为“今天”的日期 YYYY-MM-DD。不填则用账号时区的今天。' },
     },
     build: (args, today) => {
       const date = assertIsoDate(optionalDate(args, 'date') ?? today, '日期')
@@ -252,7 +252,7 @@ export const ENDPOINTS: Endpoint[] = [
   },
   {
     name: 'garmin_activities',
-    description: '搜索中国区活动列表，默认最近的 10 条。可按日期、活动类型和子类型筛选。',
+    description: '搜索当前账号活动列表，默认最近的 10 条。可按日期、活动类型和子类型筛选。',
     parameters: {
       start: { type: 'number', description: '跳过的条数，默认 0，最大 10000。' },
       limit: { type: 'number', description: '返回条数，默认 10，最大 50。' },
@@ -281,19 +281,19 @@ export const ENDPOINTS: Endpoint[] = [
   },
   {
     name: 'garmin_activity',
-    description: '读取中国区某一次活动的详情。',
+    description: '读取当前账号某一次活动的详情。',
     parameters: activityId,
     build: activityRequest('/activity-service/activity/{id}'),
   },
   {
     name: 'garmin_activity_workouts',
-    description: '读取中国区某一次活动关联的训练课。',
+    description: '读取当前账号某一次活动关联的训练课。',
     parameters: activityId,
     build: activityRequest('/activity-service/activity/{id}/workouts'),
   },
   {
     name: 'garmin_activity_file',
-    description: '把中国区某一次活动的原始文件下载到本机 garmin-activities 目录，返回路径和字节数。文件内容不进入对话。',
+    description: '把当前账号某一次活动的原始文件下载到本机 garmin-activities 目录，返回路径和字节数。文件内容不进入对话。',
     parameters: activityId,
     build: activityRequest('/download-service/files/activity/{id}', true),
   },

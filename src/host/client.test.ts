@@ -7,10 +7,13 @@ import test from 'node:test'
 import {
   BASE_URL,
   endpointUrl,
+  GLOBAL_BASE_URL,
   GarminClient,
   GarminError,
   jwtExpiresAtMs,
   loadKey,
+  loadRegion,
+  saveKey,
   TOKEN_PATH,
 } from './client.ts'
 
@@ -47,9 +50,11 @@ test('loadKey prefers the environment and otherwise reads a private file', async
     await chmod(file, 0o600)
     const tight = await loadKey(dir, {})
     assert.equal(tight.readableByOthers, false)
+    assert.equal(tight.region, 'cn')
     const fromEnv = await loadKey(dir, { GARMIN_PERSONAL_API_KEY: `${KEY}-env` })
     assert.equal(fromEnv.source, 'env')
     assert.equal(fromEnv.key, `${KEY}-env`)
+    assert.equal(fromEnv.region, 'cn')
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
@@ -197,16 +202,66 @@ test('activity files stay on disk and must be zip bytes', async () => {
   }
 })
 
-test('only the China Personal API origin is allowed', () => {
+test('only the official Personal API origins are allowed', () => {
+  assert.doesNotThrow(() => new GarminClient({ apiKey: KEY, cachePath: '/tmp/unused', baseUrl: GLOBAL_BASE_URL }))
   assert.throws(
-    () => new GarminClient({ apiKey: KEY, cachePath: '/tmp/unused', baseUrl: 'https://personal.connectapi.garmin.com' }),
+    () => new GarminClient({ apiKey: KEY, cachePath: '/tmp/unused', baseUrl: 'https://evil.example' }),
+    (error: unknown) => error instanceof GarminError && error.code === 'BAD_REGION',
+  )
+  assert.throws(
+    () => new GarminClient({ apiKey: KEY, cachePath: '/tmp/unused', baseUrl: GLOBAL_BASE_URL, region: 'cn' }),
     (error: unknown) => error instanceof GarminError && error.code === 'BAD_REGION',
   )
   assert.equal(
     endpointUrl(BASE_URL, '/sleep-service/sleep/dailySleep', { date: '2026-12-13' }),
     `${BASE_URL}/sleep-service/sleep/dailySleep?date=2026-12-13`,
   )
+  assert.equal(
+    endpointUrl(GLOBAL_BASE_URL, '/sleep-service/sleep/dailySleep', { date: '2026-12-13' }),
+    `${GLOBAL_BASE_URL}/sleep-service/sleep/dailySleep?date=2026-12-13`,
+  )
   assert.throws(() => endpointUrl(BASE_URL, '/sleep/../../etc/passwd'))
   assert.equal(jwtExpiresAtMs(jwt(1_800_000_000)), 1_800_000_000_000)
   assert.throws(() => jwtExpiresAtMs('not-a-jwt'))
+})
+
+test('region is stored beside the key and the environment wins', async () => {
+  const dir = await tempDir()
+  try {
+    assert.deepEqual(await loadRegion(dir, {}), { region: 'cn', source: 'default' })
+    await saveKey(KEY, dir, 'global')
+    const saved = await loadKey(dir, {})
+    assert.equal(saved.region, 'global')
+    assert.equal((await loadRegion(dir, {})).source, 'file')
+    const fromEnv = await loadRegion(dir, { GARMIN_PERSONAL_API_REGION: 'cn' })
+    assert.deepEqual(fromEnv, { region: 'cn', source: 'env' })
+    await assert.rejects(loadRegion(dir, { GARMIN_PERSONAL_API_REGION: 'eu' }), /cn 或 global/)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('a global client exchanges the token on the international host', async () => {
+  const dir = await tempDir()
+  const calls: string[] = []
+  const fetchImpl: typeof fetch = async (input, init) => {
+    calls.push(String(input))
+    if ((init?.method ?? 'GET') === 'POST') return new Response(jwt(2_000_000_000), { status: 200 })
+    return jsonResponse({ ok: true })
+  }
+  try {
+    const client = new GarminClient({
+      apiKey: KEY,
+      cachePath: path.join(dir, 'token.json'),
+      fetch: fetchImpl,
+      now: () => 1_700_000_000_000,
+      baseUrl: GLOBAL_BASE_URL,
+      region: 'global',
+    })
+    assert.deepEqual(await client.getJson('/userprofile-service/userprofile/settings', undefined), { ok: true })
+    assert.equal(calls[0], GLOBAL_BASE_URL + TOKEN_PATH)
+    assert.equal(calls[1], `${GLOBAL_BASE_URL}/userprofile-service/userprofile/settings`)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 })

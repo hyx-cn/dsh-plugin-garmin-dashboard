@@ -1,9 +1,10 @@
-import { BASE_URL, clearKey, createClient, GarminError, loadKey, saveKey, type KeyMaterial } from './client.ts'
+import { clearKey, createClient, GarminError, loadKey, loadRegion, saveKey, type GarminRegion, type KeyMaterial } from './client.ts'
 import type { GarminApi } from './index.ts'
 import { redact } from './redact.ts'
 import { loadToday } from './snapshot.ts'
 import { clearDashboard, readDashboard, writeDashboard } from './store.ts'
-import { shanghaiDate } from './dates.ts'
+import { calendarDate } from './dates.ts'
+import { isRegion, regionInfo, timeZoneFor } from '../shared/region.ts'
 import type { CacheMiss, StatusView, TodayView } from '../shared/view.ts'
 
 export interface PageDeps {
@@ -12,7 +13,8 @@ export interface PageDeps {
   now?: () => Date
   signal?: AbortSignal
   loadKey?: (home?: string, env?: NodeJS.ProcessEnv) => Promise<KeyMaterial>
-  saveKey?: (key: string, home?: string) => Promise<void>
+  loadRegion?: (home?: string, env?: NodeJS.ProcessEnv) => Promise<{ region: GarminRegion }>
+  saveKey?: (key: string, home?: string, region?: GarminRegion) => Promise<void>
   clearKey?: (home?: string) => Promise<void>
   createClient?: (material: KeyMaterial, home?: string) => Pick<GarminApi, 'status' | 'getJson'>
 }
@@ -29,10 +31,24 @@ export async function describeConnection(deps: PageDeps = {}): Promise<StatusVie
   const home = deps.home
   const env = deps.env ?? process.env
   const readKey = deps.loadKey ?? loadKey
+  const readRegion = deps.loadRegion ?? loadRegion
   const open = deps.createClient ?? createClient
+  let region: GarminRegion = 'cn'
+  try {
+    region = (await readRegion(home, env)).region
+  } catch (error) {
+    return {
+      region: 'cn',
+      baseUrl: regionInfo('cn').baseUrl,
+      timeZone: timeZoneFor('cn'),
+      configured: false,
+      message: error instanceof Error ? error.message : '区域配置无效',
+    }
+  }
   const base = {
-    region: 'cn' as const,
-    baseUrl: BASE_URL,
+    region,
+    baseUrl: regionInfo(region).baseUrl,
+    timeZone: timeZoneFor(region),
   }
   let material: KeyMaterial
   try {
@@ -54,7 +70,7 @@ export async function describeConnection(deps: PageDeps = {}): Promise<StatusVie
     ...(material.readableByOthers ? { warning: 'Key 文件对同组或其他用户可读，请改成权限 600。' } : {}),
   }
   try {
-    const status = await open(material, home).status(deps.signal)
+    const status = await open({ ...material, region: material.region ?? region }, home).status(deps.signal)
     return { ...view, token: 'ok', expiresAt: status.expiresAt }
   } catch (error) {
     return {
@@ -72,9 +88,12 @@ export async function handleGarmin(endpoint: string, payload: unknown, deps: Pag
   try {
     if (endpoint === 'status') return { ok: true, value: await describeConnection(deps) }
     if (endpoint === 'save') {
-      const key = (payload as { key?: unknown } | null)?.key
+      const body = payload && typeof payload === 'object' ? payload as { key?: unknown, region?: unknown } : null
+      const key = body?.key
       if (typeof key !== 'string') return fail('请粘贴 Personal API Key', secret)
-      await (deps.saveKey ?? saveKey)(key, deps.home)
+      if (body?.region != null && !isRegion(body.region)) return fail('请选择中国区或国际区', secret)
+      const region = isRegion(body?.region) ? body.region : (await (deps.loadRegion ?? loadRegion)(deps.home, deps.env ?? process.env)).region
+      await (deps.saveKey ?? saveKey)(key, deps.home, region)
       const status = await describeConnection(deps)
       if (status.keySource === 'env') status.message = 'Key 已写入文件。当前仍使用环境变量 GARMIN_PERSONAL_API_KEY。'
       else if (status.token === 'ok') status.message = '已保存，连接正常。'
@@ -103,7 +122,7 @@ export async function handleGarmin(endpoint: string, payload: unknown, deps: Pag
   } catch (error) {
     const message = error instanceof GarminError || error instanceof Error ? error.message : '请求失败'
     const code = error instanceof GarminError ? error.code : 'internal'
-    return fail(message, secret, code === 'BAD_KEY' ? 'bad-request' : 'internal')
+    return fail(message, secret, code === 'BAD_KEY' || code === 'BAD_REGION' ? 'bad-request' : 'internal')
   }
 }
 
@@ -111,8 +130,9 @@ async function loadDashboard(deps: PageDeps): Promise<TodayView> {
   const home = deps.home
   const env = deps.env ?? process.env
   const material = await (deps.loadKey ?? loadKey)(home, env)
-  const client = (deps.createClient ?? createClient)(material, home)
-  const today = shanghaiDate(deps.now?.() ?? new Date())
+  const region = material.region ?? (await (deps.loadRegion ?? loadRegion)(home, env)).region
+  const client = (deps.createClient ?? createClient)({ ...material, region }, home)
+  const today = calendarDate(deps.now?.() ?? new Date(), timeZoneFor(region))
   return loadToday(client, today)
 }
 

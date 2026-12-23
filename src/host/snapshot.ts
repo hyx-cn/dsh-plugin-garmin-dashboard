@@ -1,6 +1,7 @@
 import { ENDPOINTS, type BuiltRequest } from './catalog.ts'
-import { addDays, heatStart, inclusiveDays } from './dates.ts'
+import { addDays, heatStart, inclusiveDays, weekday } from './dates.ts'
 import type { GarminApi } from './index.ts'
+import { formatClock } from '../shared/format.ts'
 import type { ActivityView, DayPoint, HeatDay, TodayView } from '../shared/view.ts'
 
 function request(name: string, args: Record<string, unknown>, today: string): BuiltRequest {
@@ -39,9 +40,31 @@ function textOf(value: unknown): string | undefined {
 const WINDOW = 7
 
 function rowsOf(value: unknown): Record<string, unknown>[] {
-  const list = Array.isArray(value) ? value : record(value)?.data
+  const row = record(value)
+  const list = Array.isArray(value) ? value : row?.data ?? row?.hrvSummaries
   if (!Array.isArray(list)) return []
   return list.map(record).filter((item): item is Record<string, unknown> => Boolean(item))
+}
+
+function weekStart(today: string): string {
+  const day = weekday(today)
+  return addDays(today, day === 0 ? -6 : 1 - day)
+}
+
+function intensityMinutesOf(row: Record<string, unknown> | undefined): number | null {
+  const node = record(row?.intensityMinutes)
+  const moderate = numberOf(node?.moderate)
+  const vigorous = numberOf(node?.vigorous)
+  if (moderate == null && vigorous == null) return null
+  return (moderate ?? 0) + (vigorous ?? 0) * 2
+}
+
+function intensityGoalOf(row: Record<string, unknown> | undefined): number | null {
+  return numberOf(record(row?.intensityMinutes)?.goal)
+}
+
+function hrvAvgOf(row: Record<string, unknown> | undefined): number | null {
+  return numberOf(row?.lastNightAvg)
 }
 
 function byDate(rows: Record<string, unknown>[]): Map<string, Record<string, unknown>> {
@@ -67,6 +90,11 @@ function sleepScoreOf(row: Record<string, unknown> | undefined): number | null {
   const overall = record(row?.sleepScores)?.overall
   if (Array.isArray(overall)) return numberOf(overall[0])
   return numberOf(record(overall)?.value) ?? numberOf(row?.sleepScore)
+}
+
+function secondsOfMillis(value: unknown): number | null {
+  const millis = numberOf(value)
+  return millis == null ? null : Math.round(millis / 1000)
 }
 
 function activityDay(when: string): string | undefined {
@@ -158,15 +186,25 @@ export async function loadToday(client: Pick<GarminApi, 'getJson'>, today: strin
   const from = heatStart(today)
   const dates = Array.from({ length: WINDOW }, (_, index) => addDays(start, index))
   const heatDates = Array.from({ length: inclusiveDays(from, today) }, (_, index) => addDays(from, index))
-  const [summaryValue, sleepValue, activityLoad] = await Promise.all([
+  const [summaryValue, sleepValue, hrvValue, activityLoad] = await Promise.all([
     read('活跃度', request('garmin_daily_summaries', { startDate: from, endDate: today }, today)),
     read('睡眠', request('garmin_sleep_summaries', { startDate: start, endDate: today }, today)),
+    read('HRV', request('garmin_hrv_summaries', { startDate: start, endDate: today }, today)),
     loadActivities(read, from, today),
   ])
   const summaries = byDate(rowsOf(summaryValue))
   const sleeps = byDate(rowsOf(sleepValue))
+  const hrvs = byDate(rowsOf(hrvValue))
   const summary = summaries.get(today)
   const sleep = sleeps.get(today)
+  const hrv = hrvs.get(today)
+  const monday = weekStart(today)
+  let intensityMinutes: number | null = null
+  for (let date = monday; date <= today; date = addDays(date, 1)) {
+    const value = intensityMinutesOf(summaries.get(date))
+    if (value == null) continue
+    intensityMinutes = (intensityMinutes ?? 0) + value
+  }
   const parsed = activityLoad.rows
     .map(activityOf)
     .filter((item): item is ActivityView => Boolean(item))
@@ -187,16 +225,37 @@ export async function loadToday(client: Pick<GarminApi, 'getJson'>, today: strin
     date: today,
     steps: at(summary, 'movement', 'steps') ?? numberOf(summary?.totalSteps),
     stepGoal: goalOf(summary),
+    distanceMeters: at(summary, 'movement', 'steps', 'distanceInMeters') ?? numberOf(summary?.totalDistanceMeters),
     calories: at(summary, 'calories', 'burnedTotal') ?? numberOf(summary?.totalKilocalories),
+    intensityMinutes,
+    intensityGoal: intensityGoalOf(summary),
     restingHeartRate: at(summary, 'heartRate', 'restingValue') ?? numberOf(summary?.restingHeartRate),
     minHeartRate: at(summary, 'heartRate', 'minValue'),
     maxHeartRate: at(summary, 'heartRate', 'maxValue'),
     stress: at(summary, 'stress', 'avgLevel') ?? numberOf(summary?.averageStressLevel),
+    stressRestSeconds: secondsOfMillis(record(summary?.stress)?.restDurationInMillis),
+    stressLowSeconds: secondsOfMillis(record(summary?.stress)?.lowStressDurationInMillis),
+    stressMediumSeconds: secondsOfMillis(record(summary?.stress)?.mediumStressDurationInMillis),
+    stressHighSeconds: secondsOfMillis(record(summary?.stress)?.highStressDurationInMillis),
     sleepSeconds: sleepSecondsOf(sleep),
     sleepScore: sleepScoreOf(sleep),
+    sleepStart: formatClock(numberOf(sleep?.sleepStartTimestampLocal)),
+    sleepEnd: formatClock(numberOf(sleep?.sleepEndTimestampLocal)),
+    deepSleepSeconds: numberOf(sleep?.deepSleepSeconds),
+    lightSleepSeconds: numberOf(sleep?.lightSleepSeconds),
+    remSleepSeconds: numberOf(sleep?.remSleepSeconds),
+    awakeSleepSeconds: numberOf(sleep?.awakeSleepSeconds),
     bodyBattery: at(summary, 'bodyBattery', 'latestValue'),
+    bodyBatteryCharged: at(summary, 'bodyBattery', 'chargedValue'),
+    bodyBatteryDrained: at(summary, 'bodyBattery', 'drainedValue'),
     respiration: at(summary, 'respiration', 'avgValue'),
+    respirationMin: at(summary, 'respiration', 'minValue'),
+    respirationMax: at(summary, 'respiration', 'maxValue'),
     pulseOx: at(summary, 'pulseOx', 'avgValue'),
+    pulseOxMin: at(summary, 'pulseOx', 'minValue'),
+    hrv: hrvAvgOf(hrv),
+    hrvWeeklyAvg: numberOf(hrv?.weeklyAvg),
+    hrvStatus: textOf(hrv?.status) ?? null,
     heat: heatDates.map((date): HeatDay => ({
       date,
       steps: at(summaries.get(date), 'movement', 'steps') ?? numberOf(summaries.get(date)?.totalSteps),
@@ -211,6 +270,7 @@ export async function loadToday(client: Pick<GarminApi, 'getJson'>, today: strin
       bodyBattery: points(dates, date => at(summaries.get(date), 'bodyBattery', 'latestValue')),
       respiration: points(dates, date => at(summaries.get(date), 'respiration', 'avgValue')),
       pulseOx: points(dates, date => at(summaries.get(date), 'pulseOx', 'avgValue')),
+      hrv: points(dates, date => hrvAvgOf(hrvs.get(date))),
     },
     activities,
     errors,

@@ -2,7 +2,7 @@
   "name": "dsh-plugin-garmin-dashboard",
   "version": "0.1.0",
   "type": "module",
-  "description": "在 DeepSeek Harness 里只读查询中国区 Garmin Connect Personal API。",
+  "description": "在 DeepSeek Harness 里只读查询 Garmin Connect Personal API。",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/hyx-cn/dsh-plugin-garmin-dashboard.git"
@@ -35,7 +35,10 @@
         "@deepseek-ai/dsh-client-connection",
         "@deepseek-ai/dsh-client-ui-slots",
         "@deepseek-ai/dsh-client-ui-layout",
-        "@deepseek-ai/dsh-client-ui-sidebar"
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-workspace",
+        "@deepseek-ai/dsh-api-session-controller",
+        "@deepseek-ai/dsh-api-workspace-controller"
       ]
     },
     "compatibility": {
@@ -50,7 +53,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "prepare": "npm run build",
-    "test": "node --experimental-strip-types --test src/host/*.test.ts src/shared/*.test.ts"
+    "test": "node --experimental-strip-types --test src/host/*.test.ts src/shared/*.test.ts src/client/*.test.ts"
   },
   "devDependencies": {
     "esbuild": "^0.25.0",

@@ -2,10 +2,13 @@ import { createHash } from 'node:crypto'
 import { chmod, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
+import { isRegion, OFFICIAL_BASE_URLS, regionFromBaseUrl, regionInfo, type GarminRegion } from '../shared/region.ts'
 import { redact } from './redact.ts'
 
-export const BASE_URL = 'https://personal.connectapi.garmin.cn'
+export const BASE_URL = regionInfo('cn').baseUrl
+export const GLOBAL_BASE_URL = regionInfo('global').baseUrl
 export const TOKEN_PATH = '/personalapitoken-service/personal-api/personal-api-key/token'
+export type { GarminRegion }
 const REFRESH_WINDOW_MS = 60 * 60 * 1000
 const TIMEOUT_MS = 30_000
 const MAX_JSON_BYTES = 8 * 1024 * 1024
@@ -33,6 +36,12 @@ export interface KeyMaterial {
   source: 'env' | 'file'
   filePath?: string
   readableByOthers: boolean
+  region: GarminRegion
+}
+
+export interface RegionMaterial {
+  region: GarminRegion
+  source: 'env' | 'file' | 'default'
 }
 
 interface CacheFile {
@@ -47,6 +56,7 @@ export interface ClientOptions {
   fetch?: typeof fetch
   now?: () => number
   baseUrl?: string
+  region?: GarminRegion
 }
 
 export function dshHome(env: NodeJS.ProcessEnv = process.env): string {
@@ -59,6 +69,10 @@ export function keyFilePath(home = dshHome()): string {
   return path.join(home, 'garmin-personal-api-key')
 }
 
+export function regionFilePath(home = dshHome()): string {
+  return path.join(home, 'garmin-personal-api-region')
+}
+
 export function tokenCachePath(home = dshHome()): string {
   return path.join(home, 'garmin-personal-api-token.json')
 }
@@ -67,9 +81,42 @@ export function activityDir(home = dshHome()): string {
   return path.join(home, 'garmin-activities')
 }
 
+export async function loadRegion(home = dshHome(), env: NodeJS.ProcessEnv = process.env): Promise<RegionMaterial> {
+  const fromEnv = env.GARMIN_PERSONAL_API_REGION?.trim()
+  if (fromEnv) {
+    if (!isRegion(fromEnv)) {
+      throw new GarminError('BAD_REGION', 'GARMIN_PERSONAL_API_REGION 只能是 cn 或 global。')
+    }
+    return { region: fromEnv, source: 'env' }
+  }
+  const filePath = regionFilePath(home)
+  let text: string
+  try {
+    text = await readFile(filePath, 'utf8')
+  } catch (error) {
+    if (isEnoent(error)) return { region: 'cn', source: 'default' }
+    throw new GarminError('KEY_READ_FAILED', `读不到区域文件 ${filePath}`)
+  }
+  const region = text.trim()
+  if (!isRegion(region)) {
+    throw new GarminError('BAD_REGION', `区域文件只能写 cn 或 global：${filePath}`)
+  }
+  return { region, source: 'file' }
+}
+
+export async function saveRegion(region: GarminRegion, home = dshHome()): Promise<void> {
+  if (!isRegion(region)) throw new GarminError('BAD_REGION', '请选择中国区或国际区。')
+  const filePath = regionFilePath(home)
+  await mkdir(path.dirname(filePath), { recursive: true, mode: 0o700 })
+  await writeFile(filePath, `${region}\n`, { mode: 0o600 })
+  await chmod(filePath, 0o600)
+  await rm(tokenCachePath(home), { force: true })
+}
+
 export async function loadKey(home = dshHome(), env: NodeJS.ProcessEnv = process.env): Promise<KeyMaterial> {
+  const region = (await loadRegion(home, env)).region
   const fromEnv = env.GARMIN_PERSONAL_API_KEY?.trim()
-  if (fromEnv) return { key: fromEnv, source: 'env', readableByOthers: false }
+  if (fromEnv) return { key: fromEnv, source: 'env', readableByOthers: false, region }
   const filePath = keyFilePath(home)
   let text: string
   try {
@@ -78,7 +125,7 @@ export async function loadKey(home = dshHome(), env: NodeJS.ProcessEnv = process
     if (isEnoent(error)) {
       throw new GarminError(
         'MISSING_KEY',
-        `还没有配置中国区 Personal API Key。打开插件页里的「佳明仪表盘」，在说明下面填写，或把 Key 写进 ${filePath}。不要把 Key 发到对话里。`,
+        `还没有配置 Personal API Key。打开插件页里的「佳明仪表盘」，在说明下面选择区域并填写，或把 Key 写进 ${filePath}。不要把 Key 发到对话里。`,
       )
     }
     throw new GarminError('KEY_READ_FAILED', `读不到 Key 文件 ${filePath}`)
@@ -93,19 +140,21 @@ export async function loadKey(home = dshHome(), env: NodeJS.ProcessEnv = process
     source: 'file',
     filePath,
     readableByOthers: (info.mode & 0o077) !== 0,
+    region,
   }
 }
 
-export async function saveKey(key: string, home = dshHome()): Promise<void> {
+export async function saveKey(key: string, home = dshHome(), region?: GarminRegion): Promise<void> {
   const trimmed = key.trim()
   if (trimmed.length < 20 || trimmed.length > 4096 || /\s/.test(trimmed)) {
     throw new GarminError('BAD_KEY', '请粘贴完整的 Personal API Key，一行，不要带空格。')
   }
+  const nextRegion = region ?? (await loadRegion(home)).region
   const filePath = keyFilePath(home)
   await mkdir(path.dirname(filePath), { recursive: true, mode: 0o700 })
   await writeFile(filePath, `${trimmed}\n`, { mode: 0o600 })
   await chmod(filePath, 0o600)
-  await rm(tokenCachePath(home), { force: true })
+  await saveRegion(nextRegion, home)
 }
 
 export async function clearKey(home = dshHome()): Promise<void> {
@@ -114,7 +163,13 @@ export async function clearKey(home = dshHome()): Promise<void> {
 }
 
 export function createClient(material: KeyMaterial, home = dshHome()): GarminClient {
-  return new GarminClient({ apiKey: material.key, cachePath: tokenCachePath(home) })
+  const region = material.region ?? 'cn'
+  return new GarminClient({
+    apiKey: material.key,
+    cachePath: tokenCachePath(home),
+    baseUrl: regionInfo(region).baseUrl,
+    region,
+  })
 }
 
 export class GarminClient {
@@ -123,6 +178,7 @@ export class GarminClient {
   private readonly fetchImpl: typeof fetch
   private readonly now: () => number
   private readonly baseUrl: string
+  private readonly region: GarminRegion
   private memory: Token | undefined
   private inflight: Promise<Token> | undefined
 
@@ -133,9 +189,14 @@ export class GarminClient {
     this.fetchImpl = options.fetch ?? fetch
     this.now = options.now ?? Date.now
     this.baseUrl = (options.baseUrl ?? BASE_URL).replace(/\/$/, '')
-    if (this.baseUrl !== BASE_URL) {
-      throw new GarminError('BAD_REGION', '这个插件只请求中国区 personal.connectapi.garmin.cn')
+    const region = options.region ?? regionFromBaseUrl(this.baseUrl)
+    if (!region || !OFFICIAL_BASE_URLS.includes(this.baseUrl as typeof OFFICIAL_BASE_URLS[number])) {
+      throw new GarminError('BAD_REGION', '这个插件只请求官方 Personal API：personal.connectapi.garmin.cn 或 personal.connectapi.garmin.com')
     }
+    if (regionInfo(region).baseUrl !== this.baseUrl) {
+      throw new GarminError('BAD_REGION', '区域和 Personal API 地址不一致')
+    }
+    this.region = region
   }
 
   async status(signal?: AbortSignal): Promise<{ expiresAt: string }> {
@@ -220,7 +281,7 @@ export class GarminClient {
       throw transportError(error, this.apiKey)
     }
     if (!response.ok) {
-      throw httpError('POST', response.status, '换取访问令牌失败')
+      throw httpError('POST', response.status, '换取访问令牌失败', this.region)
     }
     const accessToken = (await response.text()).trim()
     if (!accessToken || accessToken.length > 8192) {
@@ -264,7 +325,7 @@ export class GarminClient {
       await this.token(true, signal)
       return this.send(method, requestPath, query, accept, signal, false)
     }
-    if (!response.ok) throw httpError(method, response.status, '读取佳明数据失败')
+    if (!response.ok) throw httpError(method, response.status, '读取佳明数据失败', this.region)
     return response
   }
 
@@ -322,7 +383,7 @@ export function endpointUrl(baseUrl: string, requestPath: string, query?: Record
     throw new GarminError('BAD_PATH', '请求路径不在 Personal API 范围内')
   }
   const url = new URL(requestPath, baseUrl)
-  if (url.origin !== baseUrl) throw new GarminError('BAD_PATH', '请求被拒绝：目标不是中国区 Personal API')
+  if (url.origin !== baseUrl) throw new GarminError('BAD_PATH', '请求被拒绝：目标不是当前区域的 Personal API')
   if (query) {
     for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value)
   }
@@ -366,17 +427,17 @@ async function readCapped(response: Response, maxBytes: number, label: string): 
   return out
 }
 
-function httpError(method: string, status: number, fallback: string): GarminError {
+function httpError(method: string, status: number, fallback: string, region: GarminRegion): GarminError {
   if (status === 401 || status === 403) {
     return new GarminError(
       'REJECTED',
-      '佳明拒绝了这把 Key。确认它是在 connect.garmin.cn 生成的，状态是 Active，而且没有过期。',
+      `佳明拒绝了这把 Key。确认它是在 ${regionInfo(region).connectHost} 生成的，状态是 Active，而且没有过期。`,
       status,
     )
   }
   if (status === 404) return new GarminError('NOT_FOUND', '佳明没有这条记录。日期或活动 ID 可能没有数据。', status)
   if (status === 429) return new GarminError('RATE_LIMIT', '请求太频繁，等一会儿再查。', status)
-  if (status === 526) return new GarminError('UPSTREAM', '中国区令牌或数据服务暂时不可用（HTTP 526）。', status)
+  if (status === 526) return new GarminError('UPSTREAM', '令牌或数据服务暂时不可用（HTTP 526）。', status)
   return new GarminError('HTTP', `${fallback}（HTTP ${status} ${method}）`, status)
 }
 

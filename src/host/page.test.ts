@@ -6,7 +6,7 @@ import test from 'node:test'
 
 import type { KeyMaterial } from './client.ts'
 import { handleGarmin } from './page.ts'
-import { endpointOf, isLocal, type Incoming } from './rpc.ts'
+import { CHANNEL, installGarminChannel } from './rpc.ts'
 import type { StatusView, TodayView } from '../shared/view.ts'
 
 const KEY = 'k'.repeat(24)
@@ -22,7 +22,7 @@ function fakeClient(material?: { seen?: KeyMaterial }) {
         if (requestPath.includes('dailySleepSummaries')) {
           return [
             { calendarDate: '2026-12-12', sleepTimeSeconds: 25000, sleepScores: { overall: { value: 70 } } },
-            { calendarDate: '2026-12-13', sleepTimeSeconds: 26640, sleepScores: { overall: { value: 82 } } },
+            { calendarDate: '2026-12-13', sleepTimeSeconds: 26640, sleepScores: { overall: { value: 82 } }, sleepStartTimestampLocal: Date.UTC(2026, 11, 12, 23, 10), sleepEndTimestampLocal: Date.UTC(2026, 11, 13, 6, 34), deepSleepSeconds: 4200, lightSleepSeconds: 15000, remSleepSeconds: 5400, awakeSleepSeconds: 2040 },
           ]
         }
         if (requestPath.includes('dailysummaries')) {
@@ -36,16 +36,26 @@ function fakeClient(material?: { seen?: KeyMaterial }) {
               bodyBattery: { latestValue: 48 },
               respiration: { avgValue: 15 },
               pulseOx: { avgValue: 96 },
+              intensityMinutes: { goal: 150, moderate: 20, vigorous: 5 },
             }, {
               calendarDate: '2026-12-13',
-              movement: { steps: { value: 8432, goal: 10000 } },
+              movement: { steps: { value: 8432, goal: 10000, distanceInMeters: 6240 } },
               calories: { burnedTotal: 2140 },
               heartRate: { restingValue: 51, minValue: 48, maxValue: 142 },
-              stress: { avgLevel: 28 },
-              bodyBattery: { latestValue: 36 },
-              respiration: { avgValue: 14.6 },
-              pulseOx: { avgValue: 97 },
+              stress: { avgLevel: 28, restDurationInMillis: 14400000, lowStressDurationInMillis: 10800000, mediumStressDurationInMillis: 7200000, highStressDurationInMillis: 1800000 },
+              bodyBattery: { latestValue: 36, chargedValue: 42, drainedValue: 51 },
+              respiration: { avgValue: 14.6, minValue: 12.2, maxValue: 17.4 },
+              pulseOx: { avgValue: 97, minValue: 93 },
+              intensityMinutes: { goal: 150, moderate: 12, vigorous: 8 },
             }],
+          }
+        }
+        if (requestPath.includes('/hrv/daily/')) {
+          return {
+            hrvSummaries: [
+              { calendarDate: '2026-12-12', lastNightAvg: 38, weeklyAvg: 37, status: 'UNBALANCED' },
+              { calendarDate: '2026-12-13', lastNightAvg: 42, weeklyAvg: 39, status: 'BALANCED' },
+            ],
           }
         }
         if (requestPath.includes('search')) {
@@ -79,6 +89,8 @@ test('save stores a private key and never returns it', async () => {
     assert.equal(status.message, '已保存，连接正常。')
     assert.equal((await readFile(path.join(home, 'garmin-personal-api-key'), 'utf8')).trim(), KEY)
     assert.equal((await stat(path.join(home, 'garmin-personal-api-key'))).mode & 0o077, 0)
+    assert.equal((await readFile(path.join(home, 'garmin-personal-api-region'), 'utf8')).trim(), 'cn')
+    assert.equal(status.region, 'cn')
     assert.equal(seen.seen?.source, 'file')
 
     const today = await handleGarmin('today', {}, {
@@ -92,8 +104,23 @@ test('save stores a private key and never returns it', async () => {
     assert.equal(dashboard.steps, 8432)
     assert.equal(dashboard.stepGoal, 10000)
     assert.equal(dashboard.sleepScore, 82)
+    assert.equal(dashboard.sleepStart, '23:10')
+    assert.equal(dashboard.sleepEnd, '06:34')
+    assert.equal(dashboard.deepSleepSeconds, 4200)
+    assert.equal(dashboard.distanceMeters, 6240)
+    assert.equal(dashboard.stressHighSeconds, 1800)
     assert.equal(dashboard.bodyBattery, 36)
+    assert.equal(dashboard.bodyBatteryCharged, 42)
+    assert.equal(dashboard.bodyBatteryDrained, 51)
     assert.equal(dashboard.pulseOx, 97)
+    assert.equal(dashboard.pulseOxMin, 93)
+    assert.equal(dashboard.respirationMin, 12.2)
+    assert.equal(dashboard.intensityMinutes, 58)
+    assert.equal(dashboard.intensityGoal, 150)
+    assert.equal(dashboard.hrv, 42)
+    assert.equal(dashboard.hrvWeeklyAvg, 39)
+    assert.equal(dashboard.hrvStatus, 'BALANCED')
+    assert.equal(dashboard.series.hrv.at(-1)?.value, 42)
     assert.equal(dashboard.series.steps.length, 7)
     assert.equal(dashboard.series.steps.at(-1)?.value, 8432)
     assert.equal(dashboard.series.steps.at(-2)?.value, 7000)
@@ -142,6 +169,25 @@ test('save stores a private key and never returns it', async () => {
   }
 })
 
+test('save can switch the stored region with a matching key', async () => {
+  const home = await mkdtemp(path.join(tmpdir(), 'garmin-page-'))
+  try {
+    const saved = await handleGarmin('save', { key: KEY, region: 'global' }, {
+      home,
+      env: {},
+      createClient: fakeClient(),
+    })
+    assert.equal(saved.ok, true)
+    const status = (saved as { value: StatusView }).value
+    assert.equal(status.region, 'global')
+    assert.equal(status.baseUrl, 'https://personal.connectapi.garmin.com')
+    assert.equal((await readFile(path.join(home, 'garmin-personal-api-region'), 'utf8')).trim(), 'global')
+    assert.equal(JSON.stringify(saved).includes(KEY), false)
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
 test('an environment key stays ahead of the saved file', async () => {
   const home = await mkdtemp(path.join(tmpdir(), 'garmin-page-'))
   const seen: { seen?: KeyMaterial } = {}
@@ -162,12 +208,22 @@ test('an environment key stays ahead of the saved file', async () => {
   }
 })
 
-test('local route helpers accept only the garmin channel', () => {
-  assert.equal(endpointOf('/garmin/status'), 'status')
-  assert.equal(endpointOf('/garmin/status?x=1'), 'status')
-  assert.equal(endpointOf('/other/status'), undefined)
-  const local = { headers: { host: '127.0.0.1:9' }, socket: { remoteAddress: '127.0.0.1' } } as Incoming
-  assert.equal(isLocal(local), true)
-  const remote = { headers: { host: 'example.com' }, socket: { remoteAddress: '8.8.8.8' } } as Incoming
-  assert.equal(isLocal(remote), false)
+test('dashboard channel is registered through the host connection', async () => {
+  const calls: Array<{ channel: string, authority?: string }> = []
+  let handler: ((endpoint: string, payload: unknown) => Promise<unknown>) | undefined
+  const dispose = installGarminChannel({
+    rpc: {
+      handle(channel, next, options) {
+        calls.push({ channel, authority: options?.authority })
+        handler = next
+        return () => {}
+      },
+    },
+  }, { home: '/tmp/garmin-missing-home', env: {}, loadKey: async () => { throw new Error('还没有配置 Personal API Key') }, loadRegion: async () => ({ region: 'cn' }) })
+  assert.equal(CHANNEL, '/garmin')
+  assert.deepEqual(calls, [{ channel: '/garmin', authority: 'loopback' }])
+  const result = await handler?.('status', {}) as { ok: boolean, value?: { configured?: boolean } }
+  assert.equal(result.ok, true)
+  assert.equal(result.value?.configured, false)
+  dispose()
 })

@@ -1,9 +1,10 @@
-import { activityDir, createClient, loadKey, type KeyMaterial } from './client.ts'
+import { activityDir, createClient, loadKey, loadRegion, type GarminRegion, type KeyMaterial } from './client.ts'
 import { describeConnection } from './page.ts'
-import { installGarminRoute, type Incoming, type Outgoing } from './rpc.ts'
+import { installGarminChannel, type RpcConnection } from './rpc.ts'
 import { argsOf, ENDPOINTS, type Endpoint } from './catalog.ts'
 import { compactForModel } from './compact.ts'
-import { shanghaiDate } from './dates.ts'
+import { calendarDate } from './dates.ts'
+import { timeZoneFor } from '../shared/region.ts'
 
 interface TextBlock {
   type: 'text'
@@ -25,14 +26,9 @@ interface HostContext {
   tools: {
     register(definition: ToolDefinition): () => void
   }
-  webServer: {
-    register(route: {
-      kind: 'prefix'
-      path: string
-      handler: (req: Incoming, res: Outgoing) => void | Promise<void>
-    }): () => void
-  }
-  effect(execute: () => (() => void) | void): void
+  connection: RpcConnection
+  webServer: unknown
+  effect(execute: () => (() => void | Promise<void>) | void): void
   logger?: {
     warn?(message: string): void
   }
@@ -49,6 +45,7 @@ export interface Deps {
   env?: NodeJS.ProcessEnv
   now?: () => Date
   loadKey?: (home?: string, env?: NodeJS.ProcessEnv) => Promise<KeyMaterial>
+  loadRegion?: (home?: string, env?: NodeJS.ProcessEnv) => Promise<{ region: GarminRegion }>
   createClient?: (material: KeyMaterial, home?: string) => GarminApi
 }
 
@@ -67,11 +64,12 @@ export function registerTools(register: (definition: ToolDefinition) => void, de
   const env = deps.env ?? process.env
   const now = deps.now ?? (() => new Date())
   const readKey = deps.loadKey ?? loadKey
+  const readRegion = deps.loadRegion ?? loadRegion
   const open = deps.createClient ?? createClient
 
   register({
     name: 'garmin_status',
-    description: '检查中国区 Personal API Key 是否已配置，并向 personal.connectapi.garmin.cn 换取令牌。不返回 Key 或令牌。',
+    description: '检查 Personal API Key 和区域是否已配置，并向对应的官方主机换取令牌。不返回 Key 或令牌。',
     parameters: {},
     output: textOutput,
     async execute(_args, exec) {
@@ -79,6 +77,7 @@ export function registerTools(register: (definition: ToolDefinition) => void, de
         home,
         env,
         loadKey: readKey,
+        loadRegion: readRegion,
         createClient: open,
         signal: exec.signal,
       })
@@ -87,14 +86,22 @@ export function registerTools(register: (definition: ToolDefinition) => void, de
   })
 
   for (const endpoint of ENDPOINTS) {
-    register(toolFor(endpoint, async () => open(await readKey(home, env), home), () => shanghaiDate(now()), () => activityDir(home)))
+    register(toolFor(
+      endpoint,
+      async () => open(await readKey(home, env), home),
+      async () => {
+        const region = (await readRegion(home, env)).region
+        return calendarDate(now(), timeZoneFor(region))
+      },
+      () => activityDir(home),
+    ))
   }
 }
 
 function toolFor(
   endpoint: Endpoint,
   clientOf: () => Promise<GarminApi>,
-  today: () => string,
+  today: () => Promise<string>,
   directory: () => string,
 ): ToolDefinition {
   return {
@@ -103,7 +110,7 @@ function toolFor(
     parameters: endpoint.parameters,
     output: textOutput,
     async execute(args, exec) {
-      const built = endpoint.build(argsOf(args), today())
+      const built = endpoint.build(argsOf(args), await today())
       const client = await clientOf()
       if (built.download) {
         const saved = await client.downloadActivity(built.activityId!, directory(), exec.signal)
@@ -115,13 +122,13 @@ function toolFor(
 }
 
 export const name = 'garmin-personal'
-export const inject = ['tools', 'webServer'] as const
+export const inject = ['tools', 'connection', 'webServer'] as const
 
 export function apply(ctx: HostContext): void {
   registerTools(definition => {
     ctx.tools.register(definition)
   })
-  ctx.effect(() => installGarminRoute(ctx.webServer, {}, ctx.logger))
+  ctx.effect(() => installGarminChannel(ctx.connection, {}, ctx.logger))
   void loadKey().then(material => {
     if (material.readableByOthers) {
       ctx.logger?.warn?.('garmin-personal: Key 文件对其他用户可读，请改成权限 600')

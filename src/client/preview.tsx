@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { GarminKeyCard } from './key-card.tsx'
 import { ensureGarminStyle, GarminPage, type Call } from './page.tsx'
@@ -26,9 +26,10 @@ function week(values: number[]): DayPoint[] {
 const connected: StatusView = {
   region: 'cn',
   baseUrl: 'https://personal.connectapi.garmin.cn',
+  timeZone: 'Asia/Shanghai',
   configured: true,
   keySource: 'file',
-  keyFile: '/Users/hyx/.dsh/garmin-personal-api-key',
+  keyFile: '~/.dsh/garmin-personal-api-key',
   readableByOthers: false,
   token: 'ok',
   expiresAt: '2026-12-20T02:00:00.000Z',
@@ -36,18 +37,39 @@ const connected: StatusView = {
 
 const today: TodayView = {
   date: '2026-12-19',
-  steps: 1090,
+  steps: 6751,
   stepGoal: 5380,
-  calories: 1169,
-  restingHeartRate: 62,
-  minHeartRate: 52,
-  maxHeartRate: 118,
-  stress: 29,
-  sleepSeconds: 7 * 3600 + 29 * 60,
-  sleepScore: 87,
+  distanceMeters: 5070,
+  calories: 1361,
+  intensityMinutes: 86,
+  intensityGoal: 150,
+  restingHeartRate: 61,
+  minHeartRate: 59,
+  maxHeartRate: 151,
+  stress: 33,
+  stressRestSeconds: 6 * 3600 + 20 * 60,
+  stressLowSeconds: 1 * 3600 + 41 * 60,
+  stressMediumSeconds: 2 * 3600 + 23 * 60,
+  stressHighSeconds: 29 * 60,
+  sleepSeconds: 7 * 3600 + 27 * 60,
+  sleepScore: 88,
+  sleepStart: '23:23',
+  sleepEnd: '06:51',
+  deepSleepSeconds: 1 * 3600 + 47 * 60,
+  lightSleepSeconds: 3 * 3600 + 55 * 60,
+  remSleepSeconds: 1 * 3600 + 45 * 60,
+  awakeSleepSeconds: 60,
   bodyBattery: 46,
+  bodyBatteryCharged: 38,
+  bodyBatteryDrained: 54,
   respiration: 14.2,
+  respirationMin: 12.4,
+  respirationMax: 17.1,
   pulseOx: 96,
+  pulseOxMin: 92,
+  hrv: 41,
+  hrvWeeklyAvg: 39,
+  hrvStatus: 'BALANCED',
   heat: sampleHeat(),
   series: {
     steps: week([4200, 6100, 2800, 5400, 3900, 980, 1090]),
@@ -57,6 +79,7 @@ const today: TodayView = {
     bodyBattery: week([72, 55, 81, 64, 40, 38, 46]),
     respiration: week([13.4, 14.1, 13.8, 15.2, 14.6, 14, 14.2]),
     pulseOx: week([97, 96, 98, 97, 95, 96, 96]),
+    hrv: week([36, 38, 35, 40, 37, 42, 41]),
   },
   activities: [
     {
@@ -103,9 +126,20 @@ const today: TodayView = {
   errors: [],
 }
 
+function statusFor(region: 'cn' | 'global', configured = true): StatusView {
+  return {
+    ...connected,
+    region,
+    baseUrl: region === 'global' ? 'https://personal.connectapi.garmin.com' : connected.baseUrl,
+    timeZone: region === 'global' ? (Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC') : 'Asia/Shanghai',
+    configured,
+  }
+}
+
 function Preview() {
   const [dark, setDark] = useState(false)
   const [narrow, setNarrow] = useState(false)
+  const current = useRef({ region: 'cn' as 'cn' | 'global', configured: true })
   useEffect(() => {
     document.body.toggleAttribute('data-ds-dark-theme', dark)
   }, [dark])
@@ -113,16 +147,20 @@ function Preview() {
     await new Promise(resolve => setTimeout(resolve, 150))
     if (endpoint === 'save') {
       const key = (payload as { key?: string }).key ?? ''
+      const region = (payload as { region?: string }).region === 'global' ? 'global' : 'cn'
       if (key.trim().length < 20) return { ok: false, error: { message: '请粘贴完整的 Personal API Key，一行，不要带空格。' } }
-      return { ok: true, value: connected }
+      current.current.region = region
+      current.current.configured = true
+      return { ok: true, value: statusFor(region) }
     }
     if (endpoint === 'clear') {
-      return { ok: true, value: { region: 'cn', baseUrl: connected.baseUrl, configured: false, message: '已清除本机 Key。' } }
+      current.current.configured = false
+      return { ok: true, value: { ...statusFor(current.current.region, false), message: '已清除本机 Key。' } }
     }
     if (endpoint === 'cached') return { ok: true, value: { ...today, savedAt: '2026-12-19T10:00:00.000Z' } }
     if (endpoint === 'today') return { ok: true, value: { ...today, savedAt: new Date().toISOString() } }
-    if (endpoint === 'status') return { ok: true, value: connected }
-    return { ok: true, value: { region: 'cn', baseUrl: connected.baseUrl, configured: false, message: '还没有配置中国区 Personal API Key。' } }
+    if (endpoint === 'status') return { ok: true, value: current.current.configured ? statusFor(current.current.region) : { ...statusFor(current.current.region, false), message: '还没有配置 Personal API Key。' } }
+    return { ok: true, value: { ...statusFor('cn', false), message: '还没有配置 Personal API Key。' } }
   }
   return (
     <div className={dark ? 'preview preview-dark' : 'preview'}>
@@ -131,7 +169,7 @@ function Preview() {
         <button type="button" onClick={() => setNarrow(value => !value)}>{narrow ? '宽屏' : '窄屏'}</button>
       </div>
       <div className={narrow ? 'preview-frame preview-narrow' : 'preview-frame'}>
-        <GarminPage call={call} />
+        <GarminPage call={call} analyze={async () => {}} />
         <section className="preview-settings">
           <h2>插件配置</h2>
           <ul>
@@ -151,7 +189,7 @@ previewStyle.textContent = `
     --dsw-alias-label-primary: #1c1c1e;
     --dsw-alias-label-secondary: #5c5c66;
     --dsw-alias-label-tertiary: #8a8a94;
-    --dsw-alias-bg-base: #f5f5f7;
+    --dsw-alias-bg-base: #eef3f4;
     --dsw-alias-bg-layer-1: #fff;
     --dsw-alias-bg-layer-2: #f3f4f6;
     --dsw-alias-border-l2: rgba(0, 0, 0, 0.12);
@@ -166,7 +204,7 @@ previewStyle.textContent = `
     --dsw-alias-label-primary: #f5f5f7;
     --dsw-alias-label-secondary: #c7c7cc;
     --dsw-alias-label-tertiary: #8e8e93;
-    --dsw-alias-bg-base: #1c1c1e;
+    --dsw-alias-bg-base: #16181c;
     --dsw-alias-bg-layer-1: #2c2c2e;
     --dsw-alias-bg-layer-2: #3a3a3c;
     --dsw-alias-border-l2: rgba(255, 255, 255, 0.12);

@@ -13,13 +13,17 @@ export function assertIsoDate(value: string, label: string): string {
   return value
 }
 
-export function shanghaiDate(now = new Date()): string {
+export function calendarDate(now = new Date(), timeZone = 'Asia/Shanghai'): string {
   return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Shanghai',
+    timeZone,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
   }).format(now)
+}
+
+export function shanghaiDate(now = new Date()): string {
+  return calendarDate(now, 'Asia/Shanghai')
 }
 
 export function addDays(iso: string, days: number): string {
